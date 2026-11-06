@@ -65,3 +65,28 @@ func TestGroupByHavingUsesBareAggregate(t *testing.T) {
 	require.Equal(t, "GROUP BY `status` HAVING SUM(`n`) >= ?", clause)
 	require.Equal(t, []any{"5"}, vals)
 }
+
+func TestPaginateIfPossible_MaxPageSize(t *testing.T) {
+	t.Parallel()
+
+	unset := New(testCfg()).(*Adapter)
+	capped := testCfg()
+	capped.PGMaxPageSize = 50
+	limited := New(capped).(*Adapter)
+
+	cases := []struct{ url, unset, limited string }{
+		{"/t", "", "LIMIT 50 OFFSET 0"},
+		{"/t?_page_size=5", "", "LIMIT 50 OFFSET 0"},
+		{"/t?_page=1&_page_size=10000", "LIMIT 10000 OFFSET 0", "LIMIT 50 OFFSET 0"},
+		{"/t?_page=3&_page_size=10000", "LIMIT 10000 OFFSET 20000", "LIMIT 50 OFFSET 100"},
+		{"/t?_page=2&_page_size=5", "LIMIT 5 OFFSET 5", "LIMIT 5 OFFSET 5"},
+	}
+	for _, tc := range cases {
+		got, err := unset.PaginateIfPossible(req(tc.url))
+		require.NoError(t, err, tc.url)
+		require.Equal(t, tc.unset, got, tc.url)
+		got, err = limited.PaginateIfPossible(req(tc.url))
+		require.NoError(t, err, tc.url)
+		require.Equal(t, tc.limited, got, tc.url)
+	}
+}

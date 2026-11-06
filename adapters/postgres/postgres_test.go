@@ -4260,3 +4260,62 @@ func TestFieldsPermissionsRejectsReservedTables(t *testing.T) {
 		}
 	}
 }
+
+func TestPaginateIfPossible_MaxPageSizeUnsetKeepsSQL(t *testing.T) {
+	t.Parallel()
+
+	adapter := testAdapter()
+	cases := map[string]string{
+		"/t":                          "",
+		"/t?_page_size=5":             "",
+		"/t?_page=1":                  "LIMIT 10 OFFSET 0",
+		"/t?_page=3":                  "LIMIT 10 OFFSET 20",
+		"/t?_page=2&_page_size=5":     "LIMIT 5 OFFSET 5",
+		"/t?_page=1&_page_size=10000": "LIMIT 10000 OFFSET 0",
+		"/t?_page=0&_page_size=5":     "LIMIT 5 OFFSET 0",
+	}
+	for url, want := range cases {
+		req, err := http.NewRequest(http.MethodGet, url, nil)
+		require.NoError(t, err)
+		got, err := adapter.PaginateIfPossible(req)
+		require.NoError(t, err, url)
+		require.Equal(t, want, got, url)
+	}
+}
+
+func TestPaginateIfPossible_MaxPageSizeCaps(t *testing.T) {
+	t.Parallel()
+
+	cfg := defaultTestConf()
+	cfg.PGMaxPageSize = 50
+	adapter := testAdapter(cfg)
+	cases := map[string]string{
+		"/t":                          "LIMIT 50 OFFSET 0",
+		"/t?_page_size=5":             "LIMIT 50 OFFSET 0",
+		"/t?_page=1&_page_size=10000": "LIMIT 50 OFFSET 0",
+		"/t?_page=3&_page_size=10000": "LIMIT 50 OFFSET 100",
+		"/t?_page=2&_page_size=50":    "LIMIT 50 OFFSET 50",
+		"/t?_page=2&_page_size=5":     "LIMIT 5 OFFSET 5",
+		"/t?_page=2":                  "LIMIT 10 OFFSET 10",
+	}
+	for url, want := range cases {
+		req, err := http.NewRequest(http.MethodGet, url, nil)
+		require.NoError(t, err)
+		got, err := adapter.PaginateIfPossible(req)
+		require.NoError(t, err, url)
+		require.Equal(t, want, got, url)
+	}
+}
+
+func TestPaginateIfPossible_MaxPageSizeBelowDefaultCapsDefault(t *testing.T) {
+	t.Parallel()
+
+	cfg := defaultTestConf()
+	cfg.PGMaxPageSize = 4
+	adapter := testAdapter(cfg)
+	req, err := http.NewRequest(http.MethodGet, "/t?_page=2", nil)
+	require.NoError(t, err)
+	got, err := adapter.PaginateIfPossible(req)
+	require.NoError(t, err)
+	require.Equal(t, "LIMIT 4 OFFSET 4", got)
+}

@@ -20,6 +20,7 @@ func setPostgresDefaults(v *viper.Viper) {
 	v.SetDefault("pg.maxidleconn", 0) // avoids db memory leak on req timeout
 	v.SetDefault("pg.maxopenconn", 10)
 	v.SetDefault("pg.conntimeout", 10)
+	v.SetDefault("pg.max_page_size", 0) // 0 keeps reads unbounded
 	v.SetDefault("pg.cache", true)
 	// todo: replace this with prefer, will need to replace lib/pq
 	// https://github.com/jackc/pgx/blob/47d631e34be7128997a0aa89b75885cc4ad4c82e/pgconn/config.go#L218
@@ -43,6 +44,16 @@ func parseDBConfig(v *viper.Viper, cfg *Prest) error {
 	}
 	warnDeprecatedSingle(v)
 	cfg.AllowedDatabases = configuredStringList(v, "pg.allowed_databases")
+	maxPageSize, err := configuredInt(v, "pg.max_page_size")
+	if err != nil {
+		return err
+	}
+	if maxPageSize < 0 {
+		// Non-sensitive key: a bad value must not block startup, so run unbounded.
+		slog.Warn("invalid pg.max_page_size, using 0 (no ceiling)", "value", maxPageSize)
+		maxPageSize = 0
+	}
+	cfg.PGMaxPageSize = maxPageSize
 	if cfg.Engine == EngineMySQL {
 		return parseMySQLDBConfig(v, cfg)
 	}

@@ -203,6 +203,10 @@ services:
       PREST_CACHE_ENABLED: "false"
       PREST_ACCESS_RESTRICT: "false"
       PREST_PG_ALLOWED_DATABASES: ""
+      # Ceiling of 3 rows per read, one below test_group_by_table's 4 rows
+      # (integration/postgres/router/max_page_size_test.go). The registry
+      # listing holds exactly 3 aliases, so it still fits.
+      PREST_PG_MAX_PAGE_SIZE: "3"
       DATABASE_ALIAS_1: main
       DATABASE_URL_1: postgres://postgres:postgres@postgres:5432/prest-test?sslmode=disable
       DATABASE_ALIAS_2: tenant

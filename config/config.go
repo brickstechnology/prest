@@ -104,6 +104,7 @@ type Prest struct {
 	PGDatabase           string
 	AllowedDatabases     []string // pg.allowed_databases: extra databases on the [pg] host served without a registry
 	PGURL                string
+	PGMaxPageSize        int // pg.max_page_size: most rows one read returns; 0 means no ceiling
 	PGSSLMode            string
 	PGSSLCert            string
 	PGSSLKey             string

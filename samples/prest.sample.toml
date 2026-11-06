@@ -89,6 +89,10 @@ conntimeout = 10 # seconds
 # Extra databases on this host served when no [[databases]] registry is configured (Postgres and MySQL).
 # Also limits what /databases lists. Env: PREST_DB_ALLOWED_DATABASES / PREST_PG_ALLOWED_DATABASES.
 allowed_databases = []
+# Most rows one read returns. A larger _page_size is capped to it, and a read
+# without _page gets page 1 at this size. 0 means no ceiling.
+# Env: PREST_DB_MAX_PAGE_SIZE / PREST_PG_MAX_PAGE_SIZE.
+max_page_size = 0
 # Enables query result caching against this database (see [cache] below).
 cache = true
 

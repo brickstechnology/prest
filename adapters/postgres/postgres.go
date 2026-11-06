@@ -1252,7 +1252,12 @@ func (adapter *postgres) QueryCountCtx(ctx context.Context, SQL string, params .
 // PaginateIfPossible when passing non-valid paging parameters (conversion to integer) the query will be made with default value
 func (adapter *postgres) PaginateIfPossible(r *http.Request) (paginatedQuery string, err error) {
 	values := r.URL.Query()
+	maxPageSize := adapter.maxPageSize()
 	if _, ok := values[pageNumberKey]; !ok {
+		if maxPageSize > 0 {
+			// No page asked for: serve page 1 at the ceiling instead of every row.
+			return template.LimitOffset(fmt.Sprint(defaultPageNumber), fmt.Sprint(maxPageSize))
+		}
 		paginatedQuery = ""
 		return
 	}
@@ -1267,7 +1272,18 @@ func (adapter *postgres) PaginateIfPossible(r *http.Request) (paginatedQuery str
 			return
 		}
 	}
+	if maxPageSize > 0 && pageSize > maxPageSize {
+		pageSize = maxPageSize
+	}
 	return template.LimitOffset(fmt.Sprint(pageNumber), fmt.Sprint(pageSize))
+}
+
+// maxPageSize returns pg.max_page_size, or 0 when no ceiling is configured.
+func (adapter *postgres) maxPageSize() int {
+	if adapter.cfg == nil {
+		return 0
+	}
+	return adapter.cfg.PGMaxPageSize
 }
 
 // BatchInsertCopy execute batch insert sql into a table unsing copy

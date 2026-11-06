@@ -465,7 +465,12 @@ func (a *Adapter) OrderByRequest(r *http.Request) (string, error) {
 func (a *Adapter) PaginateIfPossible(r *http.Request) (string, error) {
 	values := r.URL.Query()
 	raw, ok := values[pageNumberKey]
+	maxPageSize := a.maxPageSize()
 	if !ok || len(raw) == 0 {
+		if maxPageSize > 0 {
+			// No page asked for: serve page 1 at the ceiling instead of every row.
+			return fmt.Sprintf("LIMIT %d OFFSET 0", maxPageSize), nil
+		}
 		return "", nil
 	}
 	pageNumber, err := strconv.Atoi(raw[0])
@@ -479,12 +484,23 @@ func (a *Adapter) PaginateIfPossible(r *http.Request) (string, error) {
 			return "", err
 		}
 	}
+	if maxPageSize > 0 && pageSize > maxPageSize {
+		pageSize = maxPageSize
+	}
 	if pageNumber < 1 {
 		pageNumber = 1
 	}
 	// MySQL rejects OFFSET(page-1)*size. Emit the same LIMIT n OFFSET m shape with the offset evaluated.
 	offset := (pageNumber - 1) * pageSize
 	return fmt.Sprintf("LIMIT %d OFFSET %d", pageSize, offset), nil
+}
+
+// maxPageSize returns pg.max_page_size, or 0 when no ceiling is configured.
+func (a *Adapter) maxPageSize() int {
+	if a.cfg == nil {
+		return 0
+	}
+	return a.cfg.PGMaxPageSize
 }
 
 func (a *Adapter) DistinctClause(r *http.Request) (string, error) {

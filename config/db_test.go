@@ -163,3 +163,76 @@ func TestWarnDeprecatedSingle(t *testing.T) {
 		})
 	}
 }
+
+// Unset means no ceiling: reads stay unbounded unless an operator opts in.
+func TestParseDBConfig_MaxPageSizeDefault(t *testing.T) {
+	v := viper.New()
+	setPostgresDefaults(v)
+	cfg := &Prest{}
+	require.NoError(t, parseDBConfig(v, cfg))
+	require.Equal(t, 0, cfg.PGMaxPageSize)
+}
+
+func TestParseDBConfig_MaxPageSizeFromTOML(t *testing.T) {
+	v := viper.New()
+	v.SetConfigType("toml")
+	require.NoError(t, v.ReadConfig(strings.NewReader(`
+[pg]
+max_page_size = 500
+`)))
+	cfg := &Prest{}
+	require.NoError(t, parseDBConfig(v, cfg))
+	require.Equal(t, 500, cfg.PGMaxPageSize)
+}
+
+func TestParseDBConfig_MaxPageSizeFromDBEnv(t *testing.T) {
+	t.Setenv("PREST_DB_MAX_PAGE_SIZE", "250")
+	cfg := &Prest{}
+	require.NoError(t, parseDBConfig(viper.New(), cfg))
+	require.Equal(t, 250, cfg.PGMaxPageSize)
+}
+
+func TestParseDBConfig_MaxPageSizeFromLegacyEnv(t *testing.T) {
+	t.Setenv("PREST_PG_MAX_PAGE_SIZE", "100")
+	cfg := &Prest{}
+	require.NoError(t, parseDBConfig(viper.New(), cfg))
+	require.Equal(t, 100, cfg.PGMaxPageSize)
+}
+
+func TestParseDBConfig_MaxPageSizeMySQL(t *testing.T) {
+	t.Setenv("PREST_DB_MAX_PAGE_SIZE", "75")
+	v := viper.New()
+	v.Set("engine", "mysql")
+	cfg := &Prest{}
+	require.NoError(t, parseDBConfig(v, cfg))
+	require.Equal(t, 75, cfg.PGMaxPageSize)
+}
+
+func TestParseDBConfig_MaxPageSizeInvalid(t *testing.T) {
+	t.Setenv("PREST_DB_MAX_PAGE_SIZE", "lots")
+	require.Error(t, parseDBConfig(viper.New(), &Prest{}))
+}
+
+// A negative ceiling is wrong config for a non-sensitive key: warn, use 0, keep starting.
+func TestParseDBConfig_MaxPageSizeNegative(t *testing.T) {
+	t.Setenv("PREST_DB_MAX_PAGE_SIZE", "-1")
+	cfg := &Prest{}
+	require.NoError(t, parseDBConfig(viper.New(), cfg))
+	require.Equal(t, 0, cfg.PGMaxPageSize)
+}
+
+// Load keeps starting on a negative ceiling and says why in the log.
+func TestLoad_NegativeMaxPageSizeWarnsAndDefaults(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	var buf bytes.Buffer
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+
+	t.Setenv("PREST_CONF", "../testdata/prest.toml")
+	t.Setenv("PREST_DB_MAX_PAGE_SIZE", "-5")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, 0, cfg.PGMaxPageSize)
+	require.Contains(t, buf.String(), "invalid pg.max_page_size")
+	require.Contains(t, buf.String(), "-5")
+}
