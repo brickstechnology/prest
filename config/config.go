@@ -97,6 +97,7 @@ type Prest struct {
 	HTTPHost             string // HTTPHost Declare which http address the PREST used
 	HTTPPort             int    // HTTPPort Declare which http port the PREST used
 	HTTPTimeout          int
+	HTTPMaxQueryLength   int // HTTPMaxQueryLength caps len(r.URL.RawQuery) in bytes; 0 means no cap
 	PGHost               string
 	PGPort               int
 	PGUser               string
@@ -251,6 +252,7 @@ func setServerDefaults(v *viper.Viper) {
 	v.SetDefault("http.host", "0.0.0.0")
 	v.SetDefault("http.port", 3000)
 	v.SetDefault("http.timeout", 60)
+	v.SetDefault("http.max_query_length", 0)
 
 	v.SetDefault("json.agg.type", "jsonb_agg")
 
@@ -382,6 +384,7 @@ func parseHTTPConfig(v *viper.Viper, cfg *Prest) {
 	cfg.HTTPHost = v.GetString("http.host")
 	cfg.HTTPPort = v.GetInt("http.port")
 	cfg.HTTPTimeout = v.GetInt("http.timeout")
+	cfg.HTTPMaxQueryLength = v.GetInt("http.max_query_length")
 
 	cfg.HTTPSMode = v.GetBool("https.mode")
 	cfg.HTTPSCert = v.GetString("https.cert")

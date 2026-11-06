@@ -21,6 +21,10 @@ func BaseStack(timeout int) []negroni.Handler {
 func New(cfg *config.Prest) *negroni.Negroni {
 	stack := BaseStack(cfg.HTTPTimeout)
 
+	if cfg.HTTPMaxQueryLength > 0 {
+		stack = append(stack, LimitQueryLength(cfg.HTTPMaxQueryLength))
+	}
+
 	if cfg.CORSAllowOrigin != nil {
 		stack = append(
 			stack,

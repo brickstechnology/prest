@@ -762,3 +762,18 @@ func unsetConnEnv(t *testing.T) {
 		unsetEnvForTest(t, key)
 	}
 }
+
+func TestLoad_HTTPMaxQueryLengthDefaultsToZero(t *testing.T) {
+	t.Setenv("PREST_CONF", "../testdata/prest.toml")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, 0, cfg.HTTPMaxQueryLength)
+}
+
+func TestLoad_HTTPMaxQueryLengthFromEnv(t *testing.T) {
+	t.Setenv("PREST_CONF", "../testdata/prest.toml")
+	t.Setenv("PREST_HTTP_MAX_QUERY_LENGTH", "16384")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, 16384, cfg.HTTPMaxQueryLength)
+}

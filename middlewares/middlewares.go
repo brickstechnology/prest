@@ -340,3 +340,16 @@ func jwtAlgo(algo string) (jose.SignatureAlgorithm, error) {
 		return "", fmt.Errorf("%w: %q", ErrJWTUnsupportedAlgorithm, algo)
 	}
 }
+
+// LimitQueryLength answers 414 URI Too Long to a request whose raw query
+// string is longer than limit bytes, before anything parses it. The message
+// does not echo the query. A limit of zero or less disables the cap.
+func LimitQueryLength(limit int) negroni.Handler {
+	return negroni.HandlerFunc(func(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
+		if limit > 0 && len(r.URL.RawQuery) > limit {
+			http.Error(w, fmt.Sprintf(jsonErrFormat, "query string too long"), http.StatusRequestURITooLong)
+			return
+		}
+		next(w, r)
+	})
+}

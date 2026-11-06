@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -1019,4 +1020,49 @@ func TestValidate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLimitQueryLength_UnlimitedByDefault(t *testing.T) {
+	t.Parallel()
+
+	req := httptest.NewRequest(http.MethodGet, "/db/public/t?q="+strings.Repeat("a", 100*1024), nil)
+	rec, called := serveMiddleware(LimitQueryLength(0), req)
+
+	require.True(t, called)
+	require.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestLimitQueryLength_AtLimitPasses(t *testing.T) {
+	t.Parallel()
+
+	raw := "q=" + strings.Repeat("a", 98)
+	req := httptest.NewRequest(http.MethodGet, "/x?"+raw, nil)
+	rec, called := serveMiddleware(LimitQueryLength(len(raw)), req)
+
+	require.True(t, called)
+	require.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestLimitQueryLength_OverLimitRejected(t *testing.T) {
+	t.Parallel()
+
+	raw := "secret=" + strings.Repeat("a", 100)
+	req := httptest.NewRequest(http.MethodGet, "/x?"+raw, nil)
+	rec, called := serveMiddleware(LimitQueryLength(len(raw)-1), req)
+
+	require.False(t, called)
+	require.Equal(t, http.StatusRequestURITooLong, rec.Code)
+	var body map[string]string
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.NotEmpty(t, body["error"])
+	require.NotContains(t, rec.Body.String(), "secret")
+}
+
+func TestNew_limitsQueryLength(t *testing.T) {
+	t.Parallel()
+
+	n := New(&config.Prest{HTTPMaxQueryLength: 10})
+	rec := httptest.NewRecorder()
+	n.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x?"+strings.Repeat("a", 11), nil))
+	require.Equal(t, http.StatusRequestURITooLong, rec.Code)
 }
