@@ -68,6 +68,18 @@ func TestPublicError(t *testing.T) {
 	require.Equal(t, "bad column", msg)
 }
 
+// sqlStateError is a test double for a driver error that reports its
+// SQLSTATE. statusFor reads the code through interface{ SQLState() string },
+// so the double exercises the same path a lib/pq or pgx error does without
+// importing a driver into a driving adapter.
+type sqlStateError struct {
+	code    string
+	message string
+}
+
+func (e *sqlStateError) Error() string    { return "pq: " + e.message }
+func (e *sqlStateError) SQLState() string { return e.code }
+
 func TestStatusFor(t *testing.T) {
 	t.Parallel()
 
@@ -83,6 +95,9 @@ func TestStatusFor(t *testing.T) {
 		{"net op error", dialError(), http.StatusServiceUnavailable, "database unavailable"},
 		{"relation sentinel", fmt.Errorf("x: %w", adapters.ErrRelationNotFound), http.StatusNotFound, "x: relation not found"},
 		{"pq relation", errors.New(`pq: relation "public.users" does not exist`), http.StatusNotFound, `pq: relation "public.users" does not exist`},
+		{"statement timeout", &sqlStateError{code: "57014", message: "canceling statement due to statement timeout"}, http.StatusGatewayTimeout, "statement timeout"},
+		{"wrapped statement timeout", fmt.Errorf("query: %w", &sqlStateError{code: "57014"}), http.StatusGatewayTimeout, "statement timeout"},
+		{"other sqlstate", &sqlStateError{code: "42P01", message: "boom"}, http.StatusBadRequest, "pq: boom"},
 		{"plain", errors.New("syntax error"), http.StatusBadRequest, "syntax error"},
 	} {
 		status, msg := statusFor(tc.err, "public", "users")

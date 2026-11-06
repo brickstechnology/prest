@@ -23,6 +23,12 @@ const (
 	// unavailableMsg replaces driver text on connection failures, which
 	// carries the database host:port.
 	unavailableMsg = "database unavailable"
+	// statementTimeoutMsg replaces driver text when Postgres cancels a
+	// statement for running past pg.statement_timeout.
+	statementTimeoutMsg = "statement timeout"
+	// sqlStateQueryCanceled is SQLSTATE 57014, raised when statement_timeout
+	// fires.
+	sqlStateQueryCanceled = "57014"
 )
 
 // jsonError writes message as a JSON error body.
@@ -42,19 +48,29 @@ func jsonError(writer http.ResponseWriter, message string, status int) {
 }
 
 // statusFor maps a statement error to its HTTP status and public message:
-// connection failures are 503 with a fixed message, a missing relation is 404
-// and anything else is 400 with the error text. A nil error is 200.
+// connection failures are 503 with a fixed message, a statement cancelled by
+// statement_timeout is 504 with a fixed message, a missing relation is 404 and
+// anything else is 400 with the error text. A nil error is 200.
 func statusFor(err error, schema, table string) (int, string) {
 	switch {
 	case err == nil:
 		return http.StatusOK, ""
 	case adapters.IsUnavailable(err):
 		return http.StatusServiceUnavailable, unavailableMsg
+	case isStatementTimeout(err):
+		return http.StatusGatewayTimeout, statementTimeoutMsg
 	case isRelationNotFound(err, schema, table):
 		return http.StatusNotFound, err.Error()
 	default:
 		return http.StatusBadRequest, err.Error()
 	}
+}
+
+// isStatementTimeout reports whether err is Postgres cancelling a statement
+// (SQLSTATE 57014, query_canceled) as statement_timeout does.
+func isStatementTimeout(err error) bool {
+	var pgErr interface{ SQLState() string }
+	return errors.As(err, &pgErr) && pgErr.SQLState() == sqlStateQueryCanceled
 }
 
 // publicError returns the client-safe message for err: connection failures

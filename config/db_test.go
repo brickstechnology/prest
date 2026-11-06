@@ -212,3 +212,43 @@ func TestParseDBConfig_ApplicationNameEmptyDisables(t *testing.T) {
 	require.NoError(t, parseDBConfig(v, cfg))
 	require.Empty(t, cfg.PGApplicationName)
 }
+
+func TestParseDBConfig_StatementTimeoutDefault(t *testing.T) {
+	v := viper.New()
+	setPostgresDefaults(v)
+	cfg := &Prest{}
+	require.NoError(t, parseDBConfig(v, cfg))
+	require.Zero(t, cfg.PGStatementTimeout)
+}
+
+func TestParseDBConfig_StatementTimeoutFromTOML(t *testing.T) {
+	v := viper.New()
+	v.SetConfigType("toml")
+	require.NoError(t, v.ReadConfig(strings.NewReader(`
+[pg]
+statement_timeout = 15
+`)))
+	cfg := &Prest{}
+	require.NoError(t, parseDBConfig(v, cfg))
+	require.Equal(t, 15, cfg.PGStatementTimeout)
+}
+
+func TestParseDBConfig_StatementTimeoutFromDBEnv(t *testing.T) {
+	// PREST_DB_* is read before the legacy PREST_PG_* name.
+	t.Setenv("PREST_PG_STATEMENT_TIMEOUT", "15")
+	t.Setenv("PREST_DB_STATEMENT_TIMEOUT", "30")
+	v := viper.New()
+	setPostgresDefaults(v)
+	cfg := &Prest{}
+	require.NoError(t, parseDBConfig(v, cfg))
+	require.Equal(t, 30, cfg.PGStatementTimeout)
+}
+
+func TestParseDBConfig_StatementTimeoutFromLegacyEnv(t *testing.T) {
+	t.Setenv("PREST_PG_STATEMENT_TIMEOUT", "15")
+	v := viper.New()
+	setPostgresDefaults(v)
+	cfg := &Prest{}
+	require.NoError(t, parseDBConfig(v, cfg))
+	require.Equal(t, 15, cfg.PGStatementTimeout)
+}

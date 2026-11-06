@@ -2,6 +2,7 @@ package connection
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -21,6 +22,17 @@ func appendApplicationName(uri, name string) string {
 		return uri
 	}
 	return appendParam(uri, "fallback_application_name", name)
+}
+
+// appendStatementTimeout returns uri with statement_timeout set to seconds,
+// which lib/pq sends as a startup parameter, so Postgres cancels any
+// statement on the connection that runs longer. Zero or less leaves uri
+// alone, as does a URI that already sets statement_timeout.
+func appendStatementTimeout(uri string, seconds int) string {
+	if seconds <= 0 || hasParam(uri, "statement_timeout") {
+		return uri
+	}
+	return appendParam(uri, "statement_timeout", strconv.Itoa(seconds*1000))
 }
 
 // appendParam returns uri with key=value added: as a query parameter on a

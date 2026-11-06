@@ -22,6 +22,7 @@ func setPostgresDefaults(v *viper.Viper) {
 	v.SetDefault("pg.conntimeout", 10)
 	v.SetDefault("pg.cache", true)
 	v.SetDefault("pg.application_name", "prestd")
+	v.SetDefault("pg.statement_timeout", 0)
 	// todo: replace this with prefer, will need to replace lib/pq
 	// https://github.com/jackc/pgx/blob/47d631e34be7128997a0aa89b75885cc4ad4c82e/pgconn/config.go#L218
 	v.SetDefault("pg.ssl.mode", "disable")
@@ -78,6 +79,10 @@ func parseDBConfig(v *viper.Viper, cfg *Prest) error {
 		return err
 	}
 	cfg.PGConnTimeout, err = configuredInt(v, "pg.conntimeout")
+	if err != nil {
+		return err
+	}
+	cfg.PGStatementTimeout, err = configuredInt(v, "pg.statement_timeout")
 	if err != nil {
 		return err
 	}

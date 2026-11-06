@@ -95,6 +95,10 @@ cache = true
 # fallback_application_name, so an application_name already in the URL wins.
 # Empty disables. Env: PREST_DB_APPLICATION_NAME / PREST_PG_APPLICATION_NAME.
 application_name = "prestd"
+# Seconds Postgres lets a statement run before it cancels it; pREST answers
+# 504. 0 leaves it unset. A statement_timeout already in the URL wins.
+# Env: PREST_DB_STATEMENT_TIMEOUT / PREST_PG_STATEMENT_TIMEOUT.
+statement_timeout = 0
 
 # TLS for the connection to PostgreSQL itself. This is unrelated to [https]
 # above, which is about pREST's own HTTP listener.

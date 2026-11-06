@@ -110,6 +110,7 @@ type Prest struct {
 	PGSSLRootCert        string
 	PGApplicationName    string // pg.application_name: fallback application_name of pooled connections; empty disables
 	ContextPath          string
+	PGStatementTimeout   int // pg.statement_timeout: seconds before Postgres cancels a statement; 0 leaves it unset
 	PGMaxIdleConn        int
 	PGMaxOpenConn        int
 	PGConnTimeout        int

@@ -210,6 +210,9 @@ services:
       DATABASE_ALIAS_3: down
       DATABASE_URL_3: postgres://postgres:postgres@postgres:6543/nowhere?sslmode=disable&connect_timeout=2
       PREST_HTTP_PORT: "3005"
+      # Read by integration/postgres/controllers/statement_timeout_test.go:
+      # a statement running past 1s must answer 504. Quick statements are unaffected.
+      PREST_PG_STATEMENT_TIMEOUT: "1"
     command: >-
       bash -lc "export PATH=/usr/local/go/bin:/go/bin:$$PATH && apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && go run ./cmd/prestd/main.go"
     healthcheck:

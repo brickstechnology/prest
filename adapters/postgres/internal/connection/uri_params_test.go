@@ -148,3 +148,62 @@ func TestAddDatabaseToPool_setsApplicationName(t *testing.T) {
 	// The pool key stays the database address alone.
 	require.Equal(t, cfg.Databases[0].URL, m.GetURI("tenant-a"))
 }
+
+func TestAppendStatementTimeout(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		desc    string
+		uri     string
+		seconds int
+		want    string
+	}{
+		{"key=value URI", "user=u dbname=d host=h", 30, "user=u dbname=d host=h statement_timeout=30000"},
+		{"URL with no query", "postgres://u@h:5432/d", 2, "postgres://u@h:5432/d?statement_timeout=2000"},
+		{"URL with a query", "postgres://u@h:5432/d?sslmode=disable", 2, "postgres://u@h:5432/d?sslmode=disable&statement_timeout=2000"},
+		{"zero is off", "user=u dbname=d", 0, "user=u dbname=d"},
+		{"negative is off", "user=u dbname=d", -1, "user=u dbname=d"},
+		{"already set in a key=value URI", "user=u statement_timeout=5000", 30, "user=u statement_timeout=5000"},
+		{"already set in a URL", "postgres://u@h/d?statement_timeout=5000", 30, "postgres://u@h/d?statement_timeout=5000"},
+		{"inside a password does not count", "user=u password=xstatement_timeout=1", 30, "user=u password=xstatement_timeout=1 statement_timeout=30000"},
+		{"a longer key does not count", "user=u lock_statement_timeout=1", 30, "user=u lock_statement_timeout=1 statement_timeout=30000"},
+		{"an empty URI is left alone", "", 30, ""},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, appendStatementTimeout(tc.uri, tc.seconds))
+		})
+	}
+}
+
+// Not parallel: it replaces dbConnect.
+func TestAddDatabaseToPool_setsStatementTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		seconds int
+		suffix  string
+	}{
+		{0, "&fallback_application_name=prestd"},
+		{30, "&fallback_application_name=prestd&statement_timeout=30000"},
+	} {
+		cfg := config.Prest{
+			PGApplicationName:  "prestd",
+			PGStatementTimeout: tc.seconds,
+			Databases: []config.DatabaseConf{{
+				Alias:    "tenant-a",
+				URL:      "postgres://u@tenant-a:5432/tenant_a?sslmode=disable",
+				Database: "tenant_a",
+			}},
+		}
+
+		var uris []string
+		restore := SetDBConnectForTest(func(_, uri string) (*sqlx.DB, error) {
+			uris = append(uris, uri)
+			return nil, errors.New("no connection in this test")
+		})
+		m := NewManager(&cfg)
+		_, err := m.AddDatabaseToPool("tenant-a")
+		restore()
+		require.Error(t, err)
+		require.Equal(t, []string{cfg.Databases[0].URL + tc.suffix}, uris)
+	}
+}

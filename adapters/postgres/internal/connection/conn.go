@@ -286,7 +286,7 @@ func (m *Manager) AddDatabaseToPool(name string) (*sqlx.DB, error) {
 			return nil, errTooManyPools
 		}
 
-		DB, err := dbConnect(m.driverName, appendApplicationName(uri, m.cfg.PGApplicationName))
+		DB, err := dbConnect(m.driverName, appendStatementTimeout(appendApplicationName(uri, m.cfg.PGApplicationName), m.cfg.PGStatementTimeout))
 		if err != nil {
 			return nil, err
 		}
