@@ -2,6 +2,8 @@ package adapters
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql/driver"
 	"errors"
 	"fmt"
@@ -47,6 +49,10 @@ func TestIsUnavailable(t *testing.T) {
 		// A statement deadline is a slow query, not an outage; it keeps its
 		// existing 400 mapping.
 		{"context deadline", fmt.Errorf("query: %w", context.DeadlineExceeded), false},
+		// A certificate check names the host it was made against.
+		{"tls verification", &tls.CertificateVerificationError{Err: x509.HostnameError{Host: "db.internal"}}, true},
+		{"x509 hostname", fmt.Errorf("tls: %w", x509.HostnameError{Host: "db.internal"}), true},
+		{"tls record header", tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}, true},
 	}
 	for _, tc := range cases {
 		require.Equal(t, tc.want, IsUnavailable(tc.err), tc.name)

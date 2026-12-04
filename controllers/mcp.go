@@ -211,11 +211,7 @@ func (h *MCPHandler) handleRPC(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.dispatchRPC(r, req.Method, req.Params)
 	if err != nil {
-		msg, unavailable := publicError(err)
-		status := http.StatusBadRequest
-		if unavailable {
-			status = http.StatusServiceUnavailable
-		}
+		status, msg := publicError(err)
 		h.writeRPCError(w, req.ID, status, msg, nil)
 		return
 	}
@@ -296,7 +292,7 @@ func negotiateMCPProtocolVersion(params json.RawMessage) string {
 func (h *MCPHandler) discoveryPayload(r *http.Request) mcpDiscoveryPayload {
 	tools, err := h.tools(r)
 	if err != nil {
-		msg, _ := publicError(err)
+		_, msg := publicError(err)
 		return mcpDiscoveryPayload{
 			Name:        mcpServerName,
 			Protocol:    mcpProtocolVersion,

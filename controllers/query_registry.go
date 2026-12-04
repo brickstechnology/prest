@@ -94,7 +94,7 @@ func (h *QueryRegistryHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	q, err := h.registry.GetQuery(ctx, database, vars["location"], vars["name"])
 	if err != nil {
-		if adapters.IsUnavailable(err) {
+		if status, _ := statusFor(err, "", ""); status >= http.StatusInternalServerError {
 			writeStatementError(w, err, "", "", "", "")
 			return
 		}
@@ -172,7 +172,7 @@ func (h *QueryRegistryHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	if err := h.registry.DeleteQuery(ctx, database, vars["location"], vars["name"]); err != nil {
-		if adapters.IsUnavailable(err) {
+		if status, _ := statusFor(err, "", ""); status >= http.StatusInternalServerError {
 			writeStatementError(w, err, "", "", "", "")
 			return
 		}

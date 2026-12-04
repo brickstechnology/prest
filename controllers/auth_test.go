@@ -240,6 +240,29 @@ func TestAuthHandler_Login_DatabaseUnavailable(t *testing.T) {
 	requireNoAddressLeak(t, rec.Body.String())
 }
 
+// The database refusing pREST's own login is not the caller's bad password:
+// it answers as an outage does, without the user or host the driver names.
+func TestAuthHandler_Login_DatabaseRefusesLogin(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	executor := mockgen.NewMockQueryExecutor(ctrl)
+	sc := mockgen.NewMockScanner(ctrl)
+	executor.EXPECT().Query(gomock.Any(), gomock.Any(), gomock.Any()).Return(sc)
+	sc.EXPECT().Err().Return(sensitiveDriverError("28P01")).Times(2)
+
+	h := NewAuthHandler(executor, pgDialect{}, testAuthConfig())
+	body := bytes.NewBufferString(`{"username":"alice","password":"secret"}`)
+	rec := httptest.NewRecorder()
+	h.Login(rec, httptest.NewRequest(http.MethodPost, "/auth", body))
+
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	require.Contains(t, rec.Body.String(), unavailableMsg)
+	requireNoSensitiveInfo(t, "login refused", rec.Body.String())
+}
+
 func TestAuthHandler_Login_BasicMissingCredentials(t *testing.T) {
 	t.Parallel()
 

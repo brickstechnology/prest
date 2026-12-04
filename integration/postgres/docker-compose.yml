@@ -79,6 +79,9 @@ services:
       PREST_JWT_DEFAULT: "false"
       PREST_CACHE_ENABLED: "false"
       PREST_ACCESS_RESTRICT: "false"
+      # missing-db is served but never created: public_errors_test.go reads
+      # through it to prove a database-side failure (3D000) answers 503.
+      PREST_PG_ALLOWED_DATABASES: secondary-db,missing-db
       PREST_HTTP_PORT: "3000"
     command: >-
       bash -lc "export PATH=/usr/local/go/bin:/go/bin:$$PATH && apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && mkdir -p ./lib/middlewares && go build -buildmode=plugin -o ./lib/middlewares/hello.so ./lib/src/middlewares/hello.go && go run ./cmd/prestd/main.go"

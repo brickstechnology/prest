@@ -202,6 +202,47 @@ func TestQueryRegistryHandler_Unavailable(t *testing.T) {
 	}
 }
 
+// Get and Delete answer 404 with the error text, except when the database
+// cannot serve pREST: a refused login names user and host, and is not the
+// caller's fault, so it answers as an outage does.
+func TestQueryRegistryHandler_DatabaseRefusesLogin(t *testing.T) {
+	t.Parallel()
+
+	vars := map[string]string{"location": "itest", "name": "sample"}
+	for _, tc := range []struct {
+		name   string
+		expect func(r *mockgen.MockQueryRegistry)
+		call   func(h *QueryRegistryHandler, w http.ResponseWriter)
+	}{
+		{"get", func(r *mockgen.MockQueryRegistry) {
+			r.EXPECT().GetQuery(gomock.Any(), gomock.Any(), "itest", "sample").Return(adapters.StoredQuery{}, sensitiveDriverError("28P01"))
+		}, func(h *QueryRegistryHandler, w http.ResponseWriter) {
+			h.Get(w, queryRegistryRequest(http.MethodGet, "/_QUERIES/registry/itest/sample", nil, vars))
+		}},
+		{"delete", func(r *mockgen.MockQueryRegistry) {
+			r.EXPECT().DeleteQuery(gomock.Any(), gomock.Any(), "itest", "sample").Return(sensitiveDriverError("28P01"))
+		}, func(h *QueryRegistryHandler, w http.ResponseWriter) {
+			h.Delete(w, queryRegistryRequest(http.MethodDelete, "/_QUERIES/registry/itest/sample", nil, vars))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+			h, registry, _ := testQueryRegistryHandler(t, ctrl)
+			tc.expect(registry)
+
+			rec := httptest.NewRecorder()
+			tc.call(h, rec)
+
+			require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+			require.Contains(t, rec.Body.String(), unavailableMsg)
+			requireNoSensitiveInfo(t, tc.name, rec.Body.String())
+		})
+	}
+}
+
 func TestQueryRegistryHandler_List_Error(t *testing.T) {
 	t.Parallel()
 

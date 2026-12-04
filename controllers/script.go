@@ -1,7 +1,9 @@
 package controllers
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -88,7 +90,15 @@ func (h *ScriptHandler) Execute(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.ExecuteScriptQuery(r.WithContext(ctx), queriesPath, script)
 	if err != nil {
-		jsonError(w, err.Error(), http.StatusBadRequest)
+		// A scriptError already carries its public text; anything else is
+		// sorted by publicError, which hides a database's or file's internals.
+		var se scriptError
+		if errors.As(err, &se) {
+			jsonError(w, se.public, http.StatusBadRequest)
+			return
+		}
+		status, msg := publicError(err)
+		jsonError(w, msg, status)
 		return
 	}
 
@@ -117,8 +127,17 @@ func (h *ScriptHandler) ExecuteScriptQuery(rq *http.Request, queriesPath string,
 
 	source, err := h.scripts.ResolveScript(rq.Context(), rq.Method, queriesPath, script, database)
 	if err != nil {
-		err = fmt.Errorf("could not get script %s/%s, %v", queriesPath, script, err)
-		return nil, err
+		// A missing file is the caller naming a script that is not there; the
+		// file error carries the server's path, so only the name goes back.
+		if errors.Is(err, fs.ErrNotExist) {
+			slog.Error("could not get script",
+				"location", queriesPath, "script", script, "err", logsafe.Error(err))
+			return nil, scriptError{
+				public: fmt.Sprintf("could not get script %s/%s, script not found", queriesPath, script),
+				cause:  err,
+			}
+		}
+		return nil, fmt.Errorf("could not get script %s/%s, %w", queriesPath, script, err)
 	}
 
 	templateData := make(map[string]interface{})

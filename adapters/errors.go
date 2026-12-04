@@ -1,6 +1,8 @@
 package adapters
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql/driver"
 	"errors"
 	"net"
@@ -19,7 +21,8 @@ var ErrUnavailable = errors.New("database unavailable")
 
 // IsUnavailable reports connection-level failures from any engine: the
 // sentinel, stdlib network errors (dial, DNS, dial timeouts), and
-// driver.ErrBadConn. A bare context.DeadlineExceeded is not included: it is a
+// driver.ErrBadConn, and TLS handshake failures (their text names the host the
+// certificate was checked against). A bare context.DeadlineExceeded is not included: it is a
 // slow statement, not an unreachable database.
 func IsUnavailable(err error) bool {
 	if err == nil {
@@ -33,5 +36,18 @@ func IsUnavailable(err error) bool {
 		return true
 	}
 	var dns *net.DNSError
-	return errors.As(err, &dns)
+	if errors.As(err, &dns) {
+		return true
+	}
+	return isTLSError(err)
+}
+
+func isTLSError(err error) bool {
+	var verify *tls.CertificateVerificationError
+	var record tls.RecordHeaderError
+	var hostname x509.HostnameError
+	var authority x509.UnknownAuthorityError
+	var invalid x509.CertificateInvalidError
+	return errors.As(err, &verify) || errors.As(err, &record) ||
+		errors.As(err, &hostname) || errors.As(err, &authority) || errors.As(err, &invalid)
 }

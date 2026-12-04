@@ -3,8 +3,10 @@ package controllers
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -319,6 +321,54 @@ func TestScriptHandler_ExecuteScriptQuery_GetScriptError(t *testing.T) {
 	_, err := h.ExecuteScriptQuery(req, "queries", "missing")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "could not get script")
+}
+
+// A script that cannot be resolved answers without the server's file path or
+// the database's address: a missing file is still the caller's 400, a refused
+// login is the database's 503.
+func TestScriptHandler_Execute_ResolveErrorHidesSensitiveInfo(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		msg    string
+	}{
+		{"missing file", fmt.Errorf("could not load script: %w",
+			&fs.PathError{Op: "open", Path: "/var/lib/prest/queries/fulltable/missing.read.sql", Err: fs.ErrNotExist}),
+			http.StatusBadRequest, "could not get script fulltable/missing, script not found"},
+		{"login refused", fmt.Errorf("could not load script: %w", sensitiveDriverError("28P01")),
+			http.StatusServiceUnavailable, unavailableMsg},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			scripts := mockgen.NewMockScriptRunner(ctrl)
+			scripts.EXPECT().ResolveScript(gomock.Any(), http.MethodGet, "fulltable", "missing", "prest-test").
+				Return(adapters.ScriptSource{}, tc.err)
+			db := mockgen.NewMockDatabaseRegistry(ctrl)
+			db.EXPECT().IsRegistered("prest-test").Return(true)
+
+			h := NewScriptHandler(Deps{Scripts: scripts, Executor: mockgen.NewMockQueryExecutor(ctrl), DB: db})
+			req := httptest.NewRequest(http.MethodGet, "/prest-test/fulltable/missing", nil)
+			req = mux.SetURLVars(req, map[string]string{"database": "prest-test", "queriesLocation": "fulltable", "script": "missing"})
+			rec := httptest.NewRecorder()
+
+			h.Execute(rec, req)
+
+			require.Equal(t, tc.status, rec.Code)
+			var body struct {
+				Error string `json:"error"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+			require.Equal(t, tc.msg, body.Error)
+			requireNoSensitiveInfo(t, tc.name, rec.Body.String())
+		})
+	}
 }
 
 func TestScriptHandler_ExecuteScriptQuery_ExecuteError(t *testing.T) {

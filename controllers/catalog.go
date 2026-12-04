@@ -69,7 +69,7 @@ func (h *CatalogHandler) listRegistryDatabases(w http.ResponseWriter) {
 	}
 	body, err := json.Marshal(rows)
 	if err != nil {
-		jsonError(w, err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

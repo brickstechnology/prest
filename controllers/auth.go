@@ -81,8 +81,9 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	loggedUser, err := h.basicPasswordCheck(strings.ToLower(login.Username), login.Password)
 	if err != nil {
+		status, _ := statusFor(err, "", "")
 		switch {
-		case adapters.IsUnavailable(err):
+		case status >= http.StatusInternalServerError:
 			writeStatementError(w, err, "", "", "", "")
 		case errors.Is(err, ErrUserNotFound):
 			jsonError(w, err.Error(), http.StatusUnauthorized)
@@ -95,7 +96,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := h.token(loggedUser)
 	if err != nil {
-		jsonError(w, err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	resp := Response{
@@ -104,7 +105,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	err = json.NewEncoder(w).Encode(resp)
 	if err != nil {
-		jsonError(w, err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 }
